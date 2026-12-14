@@ -89,6 +89,10 @@ protected:
     }
 
     void solve(double time, BlockView const& state_view);
+
+    void update_rhs(double time, BlockView const& state_view);
+    void update_displacement_ghost();
+    inline PetscLinearSolver& linear_solver() { return linear_solver_; }
     void update_traction(BlockView const& state_view);
 
 private:
