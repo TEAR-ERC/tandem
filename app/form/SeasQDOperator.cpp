@@ -55,13 +55,21 @@ void SeasQDOperator::update_internal_state(double time, BlockVector const& state
 }
 
 void SeasQDOperator::solve(double time, BlockView const& state_view) {
+    update_rhs(time, state_view);
+    linear_solver_.solve();
+    update_displacement_ghost();
+}
+
+void SeasQDOperator::update_rhs(double time, BlockView const& state_view) {
     dgop_->set_slip(adapter_->slip_bc(state_view));
     if (fun_boundary_) {
         dgop_->set_dirichlet((*fun_boundary_)(time));
     }
     linear_solver_.update_rhs(*dgop_);
-    linear_solver_.solve();
     dgop_->set_slip(invalid_slip_bc());
+}
+
+void SeasQDOperator::update_displacement_ghost() {
     disp_scatter_.begin_scatter(linear_solver_.x(), disp_ghost_);
     disp_scatter_.wait_scatter();
 }
