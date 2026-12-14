@@ -4,6 +4,7 @@
 #include "config.h"
 #include "form/AbstractFrictionOperator.h"
 
+#include "common/ProfilingEvents.h"
 #include "form/BoundaryMap.h"
 #include "form/DGOperatorTopo.h"
 #include "form/FiniteElementFunction.h"
@@ -94,22 +95,26 @@ public:
         bool rhs_success = true;
         VMax_ = 0.0;
         scratch_.reset();
-        for (std::size_t faultNo = 0, num = num_local_elements(); faultNo < num; ++faultNo) {
-            auto traction_block = traction_handle.subtensor(slice{}, faultNo);
-            auto state_block = state_handle.subtensor(slice{}, faultNo);
-            auto result_block = result_handle.subtensor(slice{}, faultNo);
-            int ierr = 0;
-            double VMax = lop_->rhs(time, faultNo, traction_block, state_block, result_block,
-                                    scratch_, &ierr);
-            if (ierr == 2) {
-                rhs_success = false;
-            }
+        {
+            prof::ScopedEvent ev(prof::ev_fric_node_loop);
+            for (std::size_t faultNo = 0, num = num_local_elements(); faultNo < num; ++faultNo) {
+                auto traction_block = traction_handle.subtensor(slice{}, faultNo);
+                auto state_block = state_handle.subtensor(slice{}, faultNo);
+                auto result_block = result_handle.subtensor(slice{}, faultNo);
+                int ierr = 0;
+                double VMax = lop_->rhs(time, faultNo, traction_block, state_block, result_block,
+                                        scratch_, &ierr);
+                if (ierr == 2) {
+                    rhs_success = false;
+                }
 
-            VMax_ = std::max(VMax_, VMax);
+                VMax_ = std::max(VMax_, VMax);
+            }
         }
 
         result.end_access(result_handle);
         if (adapter_) {
+            prof::ScopedEvent ev(prof::ev_fric_moment_rate);
             auto result_view = result.begin_access_readonly();
             adapter_->compute_moment_rates(result_view, moment_rate_);
             result.end_access_readonly(result_view);
