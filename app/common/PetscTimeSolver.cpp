@@ -51,6 +51,7 @@ PetscTimeSolverBase::~PetscTimeSolverBase() { TSDestroy(&ts_); }
 
 PetscErrorCode PetscTimeSolverBase::customized_ts_monitor(TS ts, PetscInt step, PetscReal time,
                                                           Vec u, void* ctx) {
+    prof::ScopedEvent ev(prof::ev_ts_step_print);
     PetscReal dt;
     CHKERRTHROW(TSGetTimeStep(ts, &dt));
 
