@@ -1,6 +1,7 @@
 #include "SeasQDDiscreteGreenOperator.h"
 #include "common/PetscLoggingUtils.h"
 #include "common/PetscUtil.h"
+#include "common/ProfilingEvents.h"
 
 #include "form/RefElement.h"
 #include "parallel/LocalGhostCompositeView.h"
@@ -503,6 +504,7 @@ void SeasQDDiscreteGreenOperator::partial_assemble_discrete_greens_function(
     if (start == N)
         return;
 
+    prof::ScopedEvent ev(prof::ev_gf_assemble);
     MPI_Comm_rank(comm, &rank);
 
     auto scatter = Scatter(base::adapter().fault_map().scatter_plan());
