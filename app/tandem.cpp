@@ -1,6 +1,7 @@
 #include "common/Banner.h"
 #include "common/CmdLine.h"
 #include "common/MeshConfig.h"
+#include "common/ProfilingEvents.h"
 #include "config.h"
 #include "pc/register.h"
 #include "tandem/AdaptiveOutputStrategy.h"
@@ -72,6 +73,14 @@ int main(int argc, char** argv) {
     CHKERRQ(PetscInitialize(&pArgc, &pArgv, nullptr, nullptr));
     CHKERRQ(register_PCs());
     CHKERRQ(register_KSPs());
+    {
+        // -tandem_profile: tandem's own log stages, events and counters (common/ProfilingEvents.h)
+        PetscBool profile = PETSC_FALSE;
+        CHKERRQ(PetscOptionsGetBool(nullptr, nullptr, "-tandem_profile", &profile, nullptr));
+        if (profile) {
+            CHKERRQ(tndm::prof::register_events());
+        }
+    }
 
     int rank, procs;
     MPI_Comm_rank(PETSC_COMM_WORLD, &rank);
