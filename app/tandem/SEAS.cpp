@@ -1,5 +1,6 @@
 #include "SEAS.h"
 #include "common/PetscTimeSolver.h"
+#include "common/ProfilingEvents.h"
 #include "config.h"
 #include "form/AbstractDGOperator.h"
 #include "form/AdapterOperator.h"
@@ -248,6 +249,7 @@ template <> struct operator_specifics<SeasFDOperator> {
 template <typename seas_t>
 void solve_seas_problem(LocalSimplexMesh<DomainDimension> const& mesh, Config const& cfg,
                         seas::ContextBase& ctx) {
+    prof::stage_push(prof::stage_setup);
     auto seasop = operator_specifics<seas_t>::make(mesh, cfg, ctx);
 
     auto ts = PetscTimeSolver(
@@ -291,11 +293,31 @@ void solve_seas_problem(LocalSimplexMesh<DomainDimension> const& mesh, Config co
         }
     }
 
+    prof::stage_pop();
+
     Stopwatch sw;
     sw.start();
+    prof::stage_push(prof::stage_time_stepping);
     ts.solve(cfg.final_time);
+    prof::stage_pop();
 
     double solve_time = sw.stop();
+
+    // Profiling (-tandem_profile): fault elements per rank (load balance of the time loop) and
+    // root-finder counters
+    const auto reduce_min_max_sum = [&comm](unsigned long long local) {
+        std::array<unsigned long long, 3> r{};
+        MPI_Reduce(&local, &r[0], 1, MPI_UNSIGNED_LONG_LONG, MPI_MIN, 0, comm);
+        MPI_Reduce(&local, &r[1], 1, MPI_UNSIGNED_LONG_LONG, MPI_MAX, 0, comm);
+        MPI_Reduce(&local, &r[2], 1, MPI_UNSIGNED_LONG_LONG, MPI_SUM, 0, comm);
+        return r;
+    };
+    std::array<unsigned long long, 3> fault_elements{}, rsf_solves{}, rsf_evals{};
+    if (prof::registered) {
+        fault_elements = reduce_min_max_sum(seasop->friction().num_local_elements());
+        rsf_solves = reduce_min_max_sum(prof::rsf_solves);
+        rsf_evals = reduce_min_max_sum(prof::rsf_residual_evals);
+    }
 
     std::optional<double> L2_error_domain = std::nullopt;
     auto domain_solution = ctx.domain_solution(cfg.final_time);
@@ -342,6 +364,19 @@ void solve_seas_problem(LocalSimplexMesh<DomainDimension> const& mesh, Config co
         }
         if (L2_error_fault) {
             std::cout << "L2_error_fault=" << *L2_error_fault << std::endl;
+        }
+        if (prof::registered) {
+            std::cout << "fault_elements_per_rank_min=" << fault_elements[0] << std::endl;
+            std::cout << "fault_elements_per_rank_max=" << fault_elements[1] << std::endl;
+            std::cout << "rsf_solves=" << rsf_solves[2] << std::endl;
+            std::cout << "rsf_solves_per_rank_min=" << rsf_solves[0] << std::endl;
+            std::cout << "rsf_solves_per_rank_max=" << rsf_solves[1] << std::endl;
+            std::cout << "rsf_residual_evals=" << rsf_evals[2] << std::endl;
+            if (rsf_solves[2] > 0) {
+                std::cout << "rsf_residual_evals_per_solve="
+                          << static_cast<double>(rsf_evals[2]) / static_cast<double>(rsf_solves[2])
+                          << std::endl;
+            }
         }
         std::cout << "===========================" << std::endl;
     }
