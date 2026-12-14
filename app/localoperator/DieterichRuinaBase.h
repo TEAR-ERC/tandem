@@ -3,6 +3,7 @@
 
 #include "config.h"
 
+#include "common/ProfilingEvents.h"
 #include "geometry/Vector.h"
 #include "tensor/Tensor.h"
 #include "util/Zero.h"
@@ -103,10 +104,12 @@ public:
             } else {
 
                 auto fF = [this, &index, &snAbs, &tauAbs, &psi, &eta](double Ve) {
+                    ++prof::rsf_residual_evals;
                     return tauAbs - this->F(index, snAbs, std::pow(10.0, Ve), psi) -
                            eta * std::pow(10.0, Ve);
                 };
 
+                ++prof::rsf_solves;
                 Vb = std::log10(tauAbs / eta);
 
                 try {
