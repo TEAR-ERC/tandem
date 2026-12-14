@@ -3,6 +3,7 @@
 
 #include "common/PetscUtil.h"
 #include "common/PetscVector.h"
+#include "common/ProfilingEvents.h"
 #include "tandem/SeasConfig.h"
 extern "C" {
 #include "ts_util.h"
@@ -134,6 +135,7 @@ private:
 
     template <class Monitor>
     static PetscErrorCode MonitorFunction(TS ts, PetscInt steps, PetscReal time, Vec u, void* ctx) {
+        prof::ScopedEvent ev(prof::ev_seas_monitor);
         Monitor* self = reinterpret_cast<Monitor*>(ctx);
 
         std::array<Vec, NumStateVecs> x;
