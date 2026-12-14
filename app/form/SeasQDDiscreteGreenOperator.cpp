@@ -114,20 +114,32 @@ void SeasQDDiscreteGreenOperator::update_internal_state(double time, BlockVector
 }
 
 void SeasQDDiscreteGreenOperator::update_traction(double time, BlockVector const& state) {
-    base::update_ghost_state(state);
-    auto state_view = base::make_state_view(state);
-    for (std::size_t faultNo = 0, num = base::friction().num_local_elements(); faultNo < num;
-         ++faultNo) {
-        S_->insert_block(faultNo, state_view.get_block(faultNo));
+    {
+        prof::ScopedEvent ev(prof::ev_qdg_ghost_update);
+        base::update_ghost_state(state);
     }
-    S_->begin_assembly();
-    S_->end_assembly();
-
-    CHKERRTHROW(MatMult(G_, S_->vec(), base::traction_.vec()));
-    CHKERRTHROW(VecAXPY(base::traction_.vec(), time, t_boundary_->vec()));
+    {
+        prof::ScopedEvent ev(prof::ev_qdg_pack_slip);
+        auto state_view = base::make_state_view(state);
+        for (std::size_t faultNo = 0, num = base::friction().num_local_elements(); faultNo < num;
+             ++faultNo) {
+            S_->insert_block(faultNo, state_view.get_block(faultNo));
+        }
+        S_->begin_assembly();
+        S_->end_assembly();
+    }
+    {
+        prof::ScopedEvent ev(prof::ev_qdg_matmult);
+        CHKERRTHROW(MatMult(G_, S_->vec(), base::traction_.vec()));
+    }
+    {
+        prof::ScopedEvent ev(prof::ev_qdg_bnd_axpy);
+        CHKERRTHROW(VecAXPY(base::traction_.vec(), time, t_boundary_->vec()));
+    }
 }
 
 void SeasQDDiscreteGreenOperator::compute_boundary_traction() {
+    prof::ScopedEvent ev(prof::ev_gf_boundary);
     MPI_Comm comm = base::comm();
     int rank;
     MPI_Comm_rank(comm, &rank);
