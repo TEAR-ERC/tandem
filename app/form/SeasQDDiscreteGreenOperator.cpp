@@ -7,6 +7,7 @@
 #include "parallel/LocalGhostCompositeView.h"
 #include "util/Stopwatch.h"
 
+#include <algorithm>
 #include <cassert>
 #include <filesystem>
 namespace fs = std::filesystem;
