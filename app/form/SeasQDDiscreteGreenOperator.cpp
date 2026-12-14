@@ -531,13 +531,21 @@ void SeasQDDiscreteGreenOperator::partial_assemble_discrete_greens_function(
     }
     double solve_time = 0.0;
     double solve_time_from_start = 0.0;
-    for (PetscInt i = start; i < N; ++i) {
-        std::string current_datetime = tndm::get_current_date_time_string();
-        CHKERRTHROW(PetscPrintf(PetscObjectComm((PetscObject)G_),
-                                "%s Computing Green's function %" PetscInt_FMT " / %" PetscInt_FMT
-                                "\n",
-                                current_datetime.c_str(), i, N));
-        sw.start();
+
+    // -gf_rhs_block_size nb > 1: the linear systems of nb GFs are solved together, as the columns
+    // of B and X in one KSPMatSolve (a multi-RHS solve, e.g. MUMPS solves all columns of B at once)
+    PetscInt nb = 1;
+    CHKERRTHROW(PetscOptionsGetInt(nullptr, nullptr, "-gf_rhs_block_size", &nb, nullptr));
+    nb = std::max<PetscInt>(nb, 1);
+    Mat B = nullptr, X = nullptr;
+    if (nb > 1) {
+        PetscInt n_loc, n_glob;
+        CHKERRTHROW(VecGetLocalSize(base::linear_solver().b().vec(), &n_loc));
+        CHKERRTHROW(VecGetSize(base::linear_solver().b().vec(), &n_glob));
+        CHKERRTHROW(MatCreateDense(comm, n_loc, PETSC_DECIDE, n_glob, nb, nullptr, &B));
+        CHKERRTHROW(MatDuplicate(B, MAT_DO_NOT_COPY_VALUES, &X));
+    }
+    auto set_unit_slip = [&](PetscInt i) {
         CHKERRTHROW(VecZeroEntries(S_->vec()));
         if (i >= ind.nb_offset && i < ind.nb_offset + ind.m) {
             PetscScalar one = 1.0;
@@ -548,9 +556,49 @@ void SeasQDDiscreteGreenOperator::partial_assemble_discrete_greens_function(
 
         scatter.begin_scatter(*S_, ghost);
         scatter.wait_scatter();
+    };
+
+    for (PetscInt i = start; i < N; ++i) {
+        std::string current_datetime = tndm::get_current_date_time_string();
+        CHKERRTHROW(PetscPrintf(PetscObjectComm((PetscObject)G_),
+                                "%s Computing Green's function %" PetscInt_FMT " / %" PetscInt_FMT
+                                "\n",
+                                current_datetime.c_str(), i, N));
+        sw.start();
+        PetscInt k = (i - start) % nb; // column of GF i in B and X
+        if (nb > 1 && k == 0) {
+            PetscInt nc = std::min(nb, N - i); // GFs i, ..., i + nc - 1
+            for (PetscInt j = 0; j < nc; ++j) {
+                set_unit_slip(i + j);
+                base::update_rhs(0.0, LocalGhostCompositeView(*S_, ghost));
+                Vec col;
+                CHKERRTHROW(MatDenseGetColumnVecWrite(B, j, &col));
+                CHKERRTHROW(VecCopy(base::linear_solver().b().vec(), col));
+                CHKERRTHROW(MatDenseRestoreColumnVecWrite(B, j, &col));
+            }
+            Mat Bc = B, Xc = X;
+            if (nc < nb) {
+                CHKERRTHROW(MatDenseGetSubMatrix(B, PETSC_DECIDE, PETSC_DECIDE, 0, nc, &Bc));
+                CHKERRTHROW(MatDenseGetSubMatrix(X, PETSC_DECIDE, PETSC_DECIDE, 0, nc, &Xc));
+            }
+            CHKERRTHROW(KSPMatSolve(base::linear_solver().ksp(), Bc, Xc));
+            if (nc < nb) {
+                CHKERRTHROW(MatDenseRestoreSubMatrix(B, &Bc));
+                CHKERRTHROW(MatDenseRestoreSubMatrix(X, &Xc));
+            }
+        }
+        set_unit_slip(i);
 
         auto S_view = LocalGhostCompositeView(*S_, ghost);
-        base::solve(0.0, S_view);
+        if (nb > 1) {
+            Vec col;
+            CHKERRTHROW(MatDenseGetColumnVecRead(X, k, &col));
+            CHKERRTHROW(VecCopy(col, base::linear_solver().x().vec()));
+            CHKERRTHROW(MatDenseRestoreColumnVecRead(X, k, &col));
+            base::update_displacement_ghost();
+        } else {
+            base::solve(0.0, S_view);
+        }
         base::update_traction(S_view);
 
         auto traction_handle = base::traction_.begin_access_readonly();
@@ -587,6 +635,8 @@ void SeasQDDiscreteGreenOperator::partial_assemble_discrete_greens_function(
             }
         }
     }
+    CHKERRTHROW(MatDestroy(&B));
+    CHKERRTHROW(MatDestroy(&X));
 
     CHKERRTHROW(MatAssemblyBegin(G_, MAT_FINAL_ASSEMBLY));
     CHKERRTHROW(MatAssemblyEnd(G_, MAT_FINAL_ASSEMBLY));
