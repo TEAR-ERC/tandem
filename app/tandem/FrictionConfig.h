@@ -43,7 +43,9 @@ public:
     constexpr static char DeltaSn[] = "delta_sn";
     constexpr static char FaultSolution[] = "fault_solution";
 
-    DieterichRuinaScenario(std::string const& lib, std::string const& scenario) {
+    DieterichRuinaScenario(std::string const& lib, std::string const& scenario,
+                           bool transient_normal_stress = true)
+        : transient_normal_stress_(transient_normal_stress) {
         lib_.loadFile(lib);
 
         a_ = lib_.getMemberFunction<DomainDimension, 1>(scenario, A);
@@ -91,6 +93,7 @@ public:
     }
 
     auto const& constant_params() const { return cp_; }
+    bool transient_normal_stress() const { return transient_normal_stress_; }
     auto param_fun() const {
         return [this](std::array<double, DomainDimension> const& x) {
             DieterichRuinaBase::Params p;
@@ -118,6 +121,7 @@ public:
 
 protected:
     DieterichRuinaBase::ConstantParams cp_;
+    bool transient_normal_stress_;
     LuaLib lib_;
     functional_t<DomainDimension> a_, eta_, L_;
     functional_t<DomainDimension> sn_pre_ =

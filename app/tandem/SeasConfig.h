@@ -102,6 +102,7 @@ struct Config {
     LocalOpType type;
     std::string lib;
     std::string scenario;
+    bool transient_normal_stress;
     std::array<double, DomainDimension> up;
     std::array<double, DomainDimension> ref_normal;
     bool boundary_linear;

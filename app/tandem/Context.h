@@ -81,6 +81,7 @@ public:
 #endif
         fric->lop().set_constant_params(friction_scenario->constant_params());
         fric->lop().set_params(friction_scenario->param_fun());
+        fric->lop().set_transient_normal_stress(friction_scenario->transient_normal_stress());
         if (friction_scenario->source_fun()) {
             fric->lop().set_source_fun(*friction_scenario->source_fun());
         }

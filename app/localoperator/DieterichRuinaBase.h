@@ -38,6 +38,7 @@ public:
 
     void set_num_nodes(std::size_t num_nodes) { p_.resize(num_nodes); }
     void set_constant_params(ConstantParams const& params) { cp_ = params; }
+    void set_transient_normal_stress(bool enabled) { transient_normal_stress_ = enabled; }
     void set_params(std::size_t index, Params const& params) {
         p_[index].get<A>() = params.a;
         p_[index].get<Eta>() = params.eta;
@@ -50,7 +51,7 @@ public:
 
     double psi_init(std::size_t index, double sn,
                     std::array<double, TangentialComponents> const& tau) const {
-        double snAbs = -sn + p_[index].get<SnPre>();
+        double snAbs = (transient_normal_stress_ ? -sn : 0.0) + p_[index].get<SnPre>();
         double tauAbs = norm(tau + p_[index].get<TauPre>());
         auto Vi = norm(p_[index].get<Vinit>());
         if (Vi == 0.0) {
@@ -66,7 +67,9 @@ public:
     /**
      * @brief Absolute normal stress on fault (positive in compression)
      */
-    double sn_hat(std::size_t index, double sn) const { return -sn + p_[index].get<SnPre>(); }
+    double sn_hat(std::size_t index, double sn) const {
+        return (transient_normal_stress_ ? -sn : 0.0) + p_[index].get<SnPre>();
+    }
     /**
      * @brief Absolute shear stress on fault.
      *
@@ -84,7 +87,7 @@ public:
         -> std::array<double, TangentialComponents> {
         auto eta = p_[index].get<Eta>();
         auto tauAbsVec = tau + p_[index].get<TauPre>();
-        double snAbs = -sn + p_[index].get<SnPre>();
+        double snAbs = (transient_normal_stress_ ? -sn : 0.0) + p_[index].get<SnPre>();
         double tauAbs = norm(tauAbsVec);
         double V = 0.0, Ve = 0.0;
         double Va = -32.0;
@@ -224,6 +227,7 @@ protected:
     }
 
     ConstantParams cp_;
+    bool transient_normal_stress_ = true;
 
     struct SnPre {
         using type = double;

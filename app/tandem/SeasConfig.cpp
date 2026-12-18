@@ -210,6 +210,9 @@ void setConfigSchema(TableSchema<Config>& schema,
         .help("Lua file containing material & frictional paramters.");
     schema.add_value("scenario", &Config::scenario)
         .help("Name of the specific scenario defined in the Lua library.");
+    schema.add_value("transient_normal_stress", &Config::transient_normal_stress)
+        .default_value(true)
+        .help("Include transient normal stress from the elastic solution in the friction law.");
     auto default_up = std::array<double, DomainDimension>{};
     default_up.back() = 1.0;
     schema.add_array("up", &Config::up)

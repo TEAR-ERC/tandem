@@ -34,6 +34,7 @@ public:
     void set_constant_params(typename Law::ConstantParams const& cps) {
         law_.set_constant_params(cps);
     }
+    void set_transient_normal_stress(bool enabled) { law_.set_transient_normal_stress(enabled); }
     void set_params(param_fun_t pfun) {
         auto num_nodes = fault_.storage().size();
         law_.set_num_nodes(num_nodes);

@@ -109,8 +109,9 @@ auto make_context(LocalSimplexMesh<DomainDimension> const& mesh, Config const& c
                   MPI_Comm comm = PETSC_COMM_WORLD) {
     return std::make_unique<seas::Context<Type>>(
         mesh, std::make_unique<SeasScenario<Type>>(cfg.lib, cfg.scenario),
-        std::make_unique<DieterichRuinaScenario>(cfg.lib, cfg.scenario), cfg.up, cfg.ref_normal,
-        comm);
+        std::make_unique<DieterichRuinaScenario>(cfg.lib, cfg.scenario,
+                                                 cfg.transient_normal_stress),
+        cfg.up, cfg.ref_normal, comm);
 }
 
 /**
