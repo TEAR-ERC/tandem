@@ -213,6 +213,10 @@ void setConfigSchema(TableSchema<Config>& schema,
     schema.add_value("transient_normal_stress", &Config::transient_normal_stress)
         .default_value(true)
         .help("Include transient normal stress from the elastic solution in the friction law.");
+    schema.add_value("ts_monitor_frequency", &Config::ts_monitor_frequency)
+        .default_value(1)
+        .validator([](int frequency) { return frequency > 0; })
+        .help("Print the custom time step monitor every this many steps.");
     auto default_up = std::array<double, DomainDimension>{};
     default_up.back() = 1.0;
     schema.add_array("up", &Config::up)

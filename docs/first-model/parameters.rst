@@ -4,6 +4,7 @@ Parameter file
 Tandem simulation parameters are written in the toml script. Here are the key parameters and their descriptions:
 
 - **final_time**: Final simulation time in seconds.
+- **ts_monitor_frequency**: Number of steps between custom monitor messages. Must be positive. Default = 1.
 - **mesh_file**: Mesh file.
 - **lib**: Lua file containing material & frictional paramters.
 - **scenario**: Name of the specific scenario defined in the Lua library.

@@ -33,6 +33,7 @@ public:
 
 protected:
     TS ts_ = nullptr;
+    int ts_monitor_frequency_;
     bool fsal_;
 };
 

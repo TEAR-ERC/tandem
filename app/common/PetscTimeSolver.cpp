@@ -3,7 +3,8 @@
 
 namespace tndm {
 
-PetscTimeSolverBase::PetscTimeSolverBase(MPI_Comm comm, Config const& cfg) {
+PetscTimeSolverBase::PetscTimeSolverBase(MPI_Comm comm, Config const& cfg)
+    : ts_monitor_frequency_(cfg.ts_monitor_frequency) {
     CHKERRTHROW(TSCreate(comm, &ts_));
     CHKERRTHROW(TSSetProblemType(ts_, TS_NONLINEAR));
     CHKERRTHROW(TSSetExactFinalTime(ts_, TS_EXACTFINALTIME_MATCHSTEP));
@@ -43,7 +44,7 @@ PetscTimeSolverBase::PetscTimeSolverBase(MPI_Comm comm, Config const& cfg) {
     CHKERRTHROW(PetscOptionsHasName(NULL, NULL, "-ts_monitor", &defaultTsMonitorEnabled));
 
     if ((!disableCustomTsMonitor) && (!defaultTsMonitorEnabled)) {
-        CHKERRTHROW(TSMonitorSet(ts_, PetscTimeSolverBase::customized_ts_monitor, NULL, NULL));
+        CHKERRTHROW(TSMonitorSet(ts_, PetscTimeSolverBase::customized_ts_monitor, this, NULL));
     }
 }
 
@@ -51,6 +52,10 @@ PetscTimeSolverBase::~PetscTimeSolverBase() { TSDestroy(&ts_); }
 
 PetscErrorCode PetscTimeSolverBase::customized_ts_monitor(TS ts, PetscInt step, PetscReal time,
                                                           Vec u, void* ctx) {
+    auto const* solver = static_cast<PetscTimeSolverBase const*>(ctx);
+    if (step > 0 && step % solver->ts_monitor_frequency_ != 0) {
+        return 0;
+    }
     PetscReal dt;
     CHKERRTHROW(TSGetTimeStep(ts, &dt));
 

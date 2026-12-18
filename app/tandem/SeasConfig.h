@@ -103,6 +103,7 @@ struct Config {
     std::string lib;
     std::string scenario;
     bool transient_normal_stress;
+    int ts_monitor_frequency = 1;
     std::array<double, DomainDimension> up;
     std::array<double, DomainDimension> ref_normal;
     bool boundary_linear;
