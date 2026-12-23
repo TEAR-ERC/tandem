@@ -71,7 +71,7 @@ end
 
 function BP5:Vinit(x, y, z)
     if self:in_nucleation(x, y, z) then
-        return self.Vzero, 0.01
+        return self.Vzero, 0.03
     end
     return self.Vzero, self.Vp
 end
