@@ -1,4 +1,5 @@
 #include "SeasQDDiscreteGreenOperator.h"
+#include "GfCheckpointMatrix.h"
 #include "common/PetscLoggingUtils.h"
 #include "common/PetscUtil.h"
 
@@ -524,7 +525,7 @@ void SeasQDDiscreteGreenOperator::write_discrete_greens_operator(
 
     CHKERRTHROW(PetscViewerBinaryWrite(v, &current_gf, 1, PETSC_INT));
 
-    CHKERRTHROW(MatView(G_, v));
+    CHKERRTHROW(detail::write_gf_checkpoint_matrix(v, G_));
 
     CHKERRTHROW(PetscViewerDestroy(&v));
 
@@ -777,7 +778,17 @@ PetscInt SeasQDDiscreteGreenOperator::load_discrete_greens_operator(
 
     CHKERRTHROW(PetscViewerBinaryRead(v, &current_gf, 1, NULL, PETSC_INT));
 
-    CHKERRTHROW(MatLoad(G_, v));
+    if (repartition_gfs_) {
+        IS is = load_facet_labels_seq_IS();
+        create_permutation_redundant_IS(mesh, is);
+        if (is) {
+            CHKERRTHROW(ISDestroy(&is));
+        }
+    }
+
+    GreensFunctionIndices ind(*this);
+    CHKERRTHROW(detail::read_gf_checkpoint_matrix(v, G_, repartition_gfs_ ? is_perm_ : nullptr,
+                                                   ind.m_bs, ind.slip_block_size));
     CHKERRTHROW(PetscViewerDestroy(&v));
     CHKERRTHROW(PetscTime(&t1));
     CHKERRTHROW(PetscPrintf(PetscObjectComm((PetscObject)G_),
@@ -786,24 +797,6 @@ PetscInt SeasQDDiscreteGreenOperator::load_discrete_greens_operator(
                             "  status: loaded %" PetscInt_FMT " / pending %" PetscInt_FMT "\n",
                             current_gf, n_gf - current_gf));
 
-    if (repartition_gfs_) {
-        IS is = load_facet_labels_seq_IS();
-        create_permutation_redundant_IS(mesh, is);
-        CHKERRTHROW(ISDestroy(&is));
-
-        Mat GCperm;
-        auto [Rperm, Cperm] = create_row_col_permutation_matrices(PETSC_TRUE, PETSC_TRUE);
-
-        CHKERRTHROW(MatMatMult(G_, Cperm, MAT_INITIAL_MATRIX, PETSC_DEFAULT, &GCperm));
-        CHKERRTHROW(MatMatMult(Rperm, GCperm, MAT_REUSE_MATRIX, PETSC_DEFAULT, &G_));
-        // MatMatMult() may enable MAT_NO_OFF_PROC_ENTRIES,
-        // causing subsequent off-process insertions to be lost.
-        // See https://gitlab.com/petsc/petsc/-/issues/2009
-        CHKERRTHROW(MatSetOption(G_, MAT_NO_OFF_PROC_ENTRIES, PETSC_FALSE));
-        CHKERRTHROW(MatDestroy(&GCperm));
-        CHKERRTHROW(MatDestroy(&Rperm));
-        CHKERRTHROW(MatDestroy(&Cperm));
-    }
     return current_gf;
 }
 
