@@ -53,6 +53,7 @@ Fine-grained tests verifying specific codebase functionalities.
 
 | Test File | Description |
 |---|---|
+| `gf_checkpoint_matrix.cpp` | MPI checkpoint round trips across different rank counts, fault permutations, chunk boundaries, and PETSc binary formats |
 | `basis.cpp` | Validates correct evaluation of basis functions |
 | `form.cpp` | Verifies transformation and mass matrices for specific degrees |
 | `geometry.cpp` | Tests building blocks of the Curvilinear class and geometry construction |
