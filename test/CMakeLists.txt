@@ -1,6 +1,33 @@
 include(CTest)
 include(../cmake/doctest.cmake)
 
+find_package(MPI REQUIRED COMPONENTS CXX)
+add_executable(test-gf-checkpoint-matrix gf_checkpoint_matrix.cpp)
+target_link_libraries(test-gf-checkpoint-matrix PRIVATE PkgConfig::PETSc MPI::MPI_CXX)
+
+# Exercise a different MPI partition when reading the checkpoint.
+set(GF_CHECKPOINT_TEST_DIR "${CMAKE_CURRENT_BINARY_DIR}/gf-checkpoint")
+file(MAKE_DIRECTORY "${GF_CHECKPOINT_TEST_DIR}")
+foreach(mode IN ITEMS write read)
+    if(mode STREQUAL "write")
+        set(ranks 3)
+    else()
+        set(ranks 2)
+    endif()
+    add_test(NAME gf-checkpoint-${mode}
+        COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${ranks} ${MPIEXEC_PREFLAGS}
+            $<TARGET_FILE:test-gf-checkpoint-matrix> ${MPIEXEC_POSTFLAGS} ${mode}
+        WORKING_DIRECTORY "${GF_CHECKPOINT_TEST_DIR}")
+    set_tests_properties(gf-checkpoint-${mode} PROPERTIES PROCESSORS ${ranks})
+endforeach()
+set_tests_properties(gf-checkpoint-write PROPERTIES FIXTURES_SETUP GFCheckpoint)
+set_tests_properties(gf-checkpoint-read PROPERTIES FIXTURES_REQUIRED GFCheckpoint)
+add_test(NAME gf-checkpoint-cleanup COMMAND ${CMAKE_COMMAND} -E rm -f
+    gf-chunked.bin gf-native.bin gf-legacy.bin
+    gf-chunked.bin.info gf-native.bin.info gf-legacy.bin.info
+    WORKING_DIRECTORY "${GF_CHECKPOINT_TEST_DIR}")
+set_tests_properties(gf-checkpoint-cleanup PROPERTIES FIXTURES_CLEANUP GFCheckpoint)
+
 option(RUN_CI_TESTS "Enable CI integration tests" OFF)
 set(TEST_DATA_BRANCH "master" CACHE STRING "Branch of tandem_test_data to use")
 # Define the list of polynomial degrees that have reference data
